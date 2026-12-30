@@ -14,21 +14,20 @@ KV5 has used its own version of the RandomX v2 algorithm since block 232300, so 
 
 ## ⚡ Quick start
 
-You need 64-bit Linux, a CPU with AES support, and about 3 GB of free memory. It's tested on Ubuntu 24.04.
+You need a 64-bit Intel or AMD CPU with AES support, about 3 GB of free memory, and one of these or newer: **Ubuntu 22.04, Linux Mint 21 or Debian 12**.
 
 **1. Get a KV5 address.** In the [Kvanta5 wallet](https://github.com/Kvanta-Organization/Kvanta5-Core/releases), use your **P2QR Mining Address**. It starts with `3` or `kvqr1`.
 
-**2. Download and build.** Paste this into a terminal:
+**2. Download the miner.** Paste this into a terminal:
 
 ```bash
-sudo apt update
-sudo apt install git python3 build-essential cmake libssl-dev libboost-dev nlohmann-json3-dev
-git clone https://github.com/blackshirt-crypto/KV5X-Miner.git
-cd KV5X-Miner
-bash build.sh
+cd ~
+wget https://github.com/blackshirt-crypto/KV5X-Miner/releases/download/v1.0.4/KV5X-Miner-1.0.4-Linux-x86_64.tar.gz
+tar xzf KV5X-Miner-1.0.4-Linux-x86_64.tar.gz
+cd KV5X-Miner-1.0.4
 ```
 
-At the end it should say `Self-test passed`.
+You can check that it runs on your computer with `./kv5x-cli --self-test`. It should end with `Self-test passed`.
 
 **3. Add your settings.**
 
@@ -57,9 +56,24 @@ Open **http://127.0.0.1:8055** in a browser on the same computer to see the web 
 **To mine again later:**
 
 ```bash
-cd ~/KV5X-Miner
+cd ~/KV5X-Miner-1.0.4
 bash start.sh
 ```
+
+## 🔨 Or build it yourself
+
+Use this instead of step 2 if you'd rather compile it, or if the download doesn't run on your Linux version:
+
+```bash
+sudo apt update
+sudo apt install git python3 build-essential cmake libssl-dev libboost-dev nlohmann-json3-dev
+cd ~
+git clone https://github.com/blackshirt-crypto/KV5X-Miner.git
+cd KV5X-Miner
+bash build.sh
+```
+
+At the end it should say `Self-test passed`. Then carry on from step 3, in this folder.
 
 ## 🎯 Pools
 
@@ -218,6 +232,7 @@ sudo sysctl -w vm.nr_hugepages=1280
 | `pool job does not pay your requested address` | It isn't a solo pool, so this miner can't use it. |
 | `RPC authentication rejected` | The username or password doesn't match `kvanta5.conf`. |
 | `Chain check skipped` | Mining still works. Add `getblockhash` to the RPC user's `rpcwhitelist` to turn the check on. |
+| `GLIBC_... not found` or `libcrypto.so.3` missing | Your Linux version is too old for the download. Build it yourself instead. |
 | `Not enough free memory` | Close other programs or use `light_mode`. |
 
 Block 232400 on the official chain is `62b349cafd675d40330cc65526f216233bae15e40c2c3b0508d41fd14abe4b52`.

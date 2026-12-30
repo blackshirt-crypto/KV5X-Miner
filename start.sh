@@ -22,7 +22,7 @@ trap stop_page EXIT
 trap 'exit 130' INT TERM HUP
 
 if [ ! -x ./kv5x-cli ]; then
-    echo "The miner isn't built yet. Run: bash build.sh"
+    echo "kv5x-cli isn't in this folder. Build it with: bash build.sh"
     exit 1
 fi
 
