@@ -1,0 +1,20 @@
+# Your own settings. They can hold your address and your node's password.
+*.config
+.env
+
+# Written while mining
+*.json
+*.jsonl
+*.log
+*.tmp
+
+# Your own pictures for the web page
+web-theme/
+
+# Build results
+/build/
+/kv5x-cli
+/kv5x-cli.new
+__pycache__/
+*.tar.gz
+*.zip

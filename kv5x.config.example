@@ -1,0 +1,43 @@
+{
+    "mode": "stratum",
+    "network": "mainnet",
+    "address": "YourAddressHere",
+    "worker": "rig1",
+    "threads": "auto",
+
+    "stratum": {
+        "endpoint": "POOL_HOST:PORT",
+        "password": "x"
+    },
+
+    "rpc": {
+        "endpoint": "127.0.0.1:55550",
+        "username": "kv5miner",
+        "password": "CHANGE_ME",
+        "timeout_seconds": 30,
+        "poll_interval_ms": 1000,
+        "template_refresh_seconds": 30
+    },
+
+    "randomx": {
+        "light_mode": false,
+        "huge_pages": true,
+        "pipeline": true,
+        "numa": "auto",
+        "affinity": true,
+        "memory_limit_mb": 0
+    },
+
+    "ui": {
+        "mode": "static",
+        "color": true,
+        "refresh_ms": 500,
+        "recent_events": 12
+    },
+
+    "stats_file": "kv5x-stats.json",
+
+    "report_interval": 10,
+    "reconnect_interval": 5,
+    "benchmark_seconds": 60
+}
