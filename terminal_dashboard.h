@@ -468,7 +468,9 @@ class TerminalDashboard {
 
             line(
                 " KV5X "+std::string(KV5X_VERSION)+" | RANDOMX V2 | "+
-                snapshot.mode+" / "+snapshot.network+
+                (snapshot.mode=="solo"?"SOLO":
+                 snapshot.mode=="pplns"?"PPLNS":snapshot.mode)+
+                " / "+snapshot.network+
                 " | "+snapshot.status,
                 "\x1b[1;38;2;0;223;255m"
             );
@@ -558,7 +560,7 @@ class TerminalDashboard {
                 "\x1b[1;38;2;255;170;51m"
             );
 
-            if(snapshot.mode=="stratum") {
+            if((snapshot.mode=="solo" || snapshot.mode=="pplns")) {
                 line(
                     " RESULTS   Accepted shares "+
                     std::to_string(snapshot.accepted)+

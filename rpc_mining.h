@@ -37,7 +37,67 @@ void check_setting(const std::string& name,F&& check)
     }
 }
 
-Options parse_config(const std::string& path)
+// "solo", "pplns" or "rpc". The old name "stratum" means solo.
+std::string plain_mode(const std::string& mode)
+{
+    return mode=="stratum"?"solo":mode;
+}
+
+// The settings of one pool. Older configs call the solo pool "stratum".
+const json& pool_section(const json& c,const std::string& mode)
+{
+    if(c.contains(mode))
+        return c.at(mode);
+
+    if(mode=="solo" && c.contains("stratum"))
+        return c.at("stratum");
+
+    throw std::runtime_error(
+        "There is no \""+mode+"\" pool in your config. "
+        "Copy that part from kv5x.config.example"
+    );
+}
+
+// Prints to stderr, so start.sh can read the answer from stdout.
+std::string ask_mode(const std::string& solo,const std::string& pplns)
+{
+#ifndef _WIN32
+    require(
+        isatty(STDIN_FILENO),
+        "Nobody is here to choose solo or PPLNS. Use --solo or --pplns, "
+        "or set \"mode\" to \"solo\" or \"pplns\" in the config"
+    );
+#endif
+    const auto width=static_cast<int>(std::max(solo.size(),pplns.size())+3);
+
+    std::cerr<<"\n How do you want to mine KV5?\n\n"<<std::left
+        <<"   1) Solo    "<<std::setw(width)<<solo
+        <<"Find a block and the whole reward is yours\n"
+        <<"   2) PPLNS   "<<std::setw(width)<<pplns
+        <<"Share every block, for smaller but steadier pay\n\n";
+
+    for(;;) {
+        std::cerr<<" Type 1 or 2, then press Enter: "<<std::flush;
+        std::string answer;
+
+        require(bool(std::getline(std::cin,answer)),"No choice was made");
+
+        answer.erase(
+            std::remove_if(answer.begin(),answer.end(),[](unsigned char x){
+                return std::isspace(x);
+            }),
+            answer.end()
+        );
+        std::transform(answer.begin(),answer.end(),answer.begin(),
+            [](unsigned char x){return char(std::tolower(x));});
+
+        if(answer=="1" || answer=="solo")return "solo";
+        if(answer=="2" || answer=="pplns")return "pplns";
+    }
+}
+
+// choice: "" = whatever the config says, or "solo", "pplns"
+Options parse_config(const std::string& path,const std::string& choice="")
 {
     std::ifstream file(path);
 
@@ -71,14 +131,18 @@ Options parse_config(const std::string& path)
 
     Options o;
 
-    o.mode=c.at("mode").get<std::string>();
+    o.mode=plain_mode(
+        choice.empty()?c.at("mode").get<std::string>():choice
+    );
     o.network=c.at("network").get<std::string>();
 
     require(
+        o.mode=="ask" ||
+        o.mode=="solo" ||
+        o.mode=="pplns" ||
         o.mode=="rpc" ||
-        o.mode=="stratum" ||
         o.mode=="benchmark",
-        "Mode must be rpc, stratum or benchmark"
+        "Mode must be ask, solo, pplns, rpc or benchmark"
     );
 
     require(
@@ -195,13 +259,22 @@ Options parse_config(const std::string& path)
         "Invalid worker name"
     );
 
-    if(o.mode=="stratum") {
-        const auto& s=c.at("stratum");
+    if(o.mode=="ask") {
+        // Both pools have to be right before asking.
+        const auto solo=parse_config(path,"solo");
+        const auto pplns=parse_config(path,"pplns");
+
+        return ask_mode(solo.pool,pplns.pool)=="solo"?solo:pplns;
+    }
+
+    if(o.mode=="solo" || o.mode=="pplns") {
+        const auto& s=pool_section(c,o.mode);
 
         o.pool=s.at("endpoint").get<std::string>();
         o.password=s.value("password",std::string("x"));
+        o.pool_payout=o.mode=="pplns";
 
-        check_setting("stratum endpoint",[&]{split_endpoint(o.pool);});
+        check_setting(o.mode+" endpoint",[&]{split_endpoint(o.pool);});
 
         o.user=o.address;
 
@@ -244,10 +317,10 @@ Options parse_config(const std::string& path)
     return o;
 }
 
-Options load_config(const std::string& path)
+Options load_config(const std::string& path,const std::string& choice="")
 {
     try {
-        return parse_config(path);
+        return parse_config(path,choice);
     } catch(const json::exception& e) {
         // Missing setting, or text where a number belongs.
         throw std::runtime_error(path+": "+e.what());

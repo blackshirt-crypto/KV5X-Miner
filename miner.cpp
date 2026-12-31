@@ -59,7 +59,7 @@ using namespace std::chrono_literals;
 volatile std::sig_atomic_t interrupted = 0;
 void signal_stop(int) { interrupted = 1; }
 
-constexpr const char* KV5X_VERSION="1.0.4";
+constexpr const char* KV5X_VERSION="1.0.5";
 
 // Fixed point on the official Kvanta5 mainnet chain. The public node 1.0.4
 // has the same checkpoint. Work below this height is on a dead branch.
@@ -260,7 +260,7 @@ struct Job{
         le32(h.data()+68,ntime);le32(h.data()+72,bits);return h;
     }
 };
-std::shared_ptr<Job> parse_job(const json& p,const Bytes& en1,size_t en2size,double diff,const Bytes& spk){
+std::shared_ptr<Job> parse_job(const json& p,const Bytes& en1,size_t en2size,double diff,const Bytes& spk,bool pool_payout=false){
     require(p.is_array()&&p.size()>=10,"not KV5X Stratum: missing RandomX seed");
     auto j=std::make_shared<Job>();j->id=p.at(0).get<std::string>();require(!j->id.empty()&&j->id.size()<=128,"job ID length");
     j->prev=unhex(p.at(1).get<std::string>(),32);
@@ -275,7 +275,9 @@ std::shared_ptr<Job> parse_job(const json& p,const Bytes& en1,size_t en2size,dou
     j->target=max_target(j->pool_target,j->network_target);
     Bytes cb=j->cb1;append(cb,en1);append(cb,Bytes(en2size));append(cb,j->cb2);
     j->height=coinbase_height(cb);
-    require(coinbase_pays(cb,spk),"pool job does not pay your requested address; refusing to mine");
+    const bool pays_me=coinbase_pays(cb,spk); // also checks that the coinbase is well formed
+    require(pays_me||pool_payout,"pool job does not pay your requested address; refusing to mine. "
+        "If this is a PPLNS pool, start the miner again and choose PPLNS");
     return j;
 }
 
@@ -300,6 +302,7 @@ struct Options{
     unsigned template_refresh=30;
     unsigned reconnect_interval=5;
     std::string pool,user,password="x",network="rxtestnet";
+    bool pool_payout=false; // PPLNS: blocks pay the pool, and the pool pays this address
     unsigned threads=std::max(1u,std::thread::hardware_concurrency()/2),interval=10,bench=0;
     bool light=false,huge=true,selftest=false,selftest_full=false,no_pipeline=false;
 };
@@ -568,6 +571,8 @@ void session(const Options& o,Engine& engine,const Bytes& spk){
     Bytes en1;size_t en2size=0;double difficulty=0;bool subscribed=false,authorized=false,easy_warned=false;
     uint64_t nextid=100,ok=0,bad=0,blocks=0;std::map<uint64_t,Share> pending;
     auto started=Clock::now(),last=started,last_job=started,last_recv=started;uint64_t prev_hash=engine.hash_count();
+    json held; // newest job, kept until the pool has sent everything needed to start it
+    if(o.pool_payout)log("PPLNS: blocks pay the pool, and the pool pays you");
     while(!interrupted){
         engine.telemetry();
         dashboard.pending(pending.size());
@@ -583,31 +588,7 @@ void session(const Options& o,Engine& engine,const Bytes& spk){
                 else if(method=="mining.set_extranonce"){
                     en1=unhex(p.at(0).get<std::string>());en2size=p.at(1).get<size_t>();require(!en1.empty()&&en1.size()<=32&&en2size>=4&&en2size<=8,"unsupported extranonce");engine.publish(nullptr);
                 }else if(method=="mining.notify"){
-                    require(subscribed&&difficulty>=1,"job before handshake/difficulty"); // solo ckpool sends the first job before its login reply
-                    auto j=parse_job(p,en1,en2size,difficulty,spk);
-                    require(o.network!="mainnet"||j->height<0||
-                            j->height>=MAINNET_CHECKPOINT_HEIGHT,
-                        "Pool is on the wrong chain: its job is for block "+
-                        std::to_string(j->height)+", but the official chain is past "+
-                        std::to_string(MAINNET_CHECKPOINT_HEIGHT));
-                    if(!easy_warned&&!meets(j->network_target,j->pool_target)){
-                        easy_warned=true;
-                        log("WARNING: network difficulty is below the pool's share "
-                            "difficulty. The pool's node may be on the wrong chain.");
-                    }
-                    log("Job ",j->id," | diff ",j->diff," | bits ",hex32(j->bits)," | payout verified");
-                    dashboard.job(
-                        j->id,
-                        j->height,
-                        hex32(j->bits),
-                        hex(j->seed),
-                        proof_difficulty(j->network_target),
-                        j->diff,
-                        -1
-                    );
-
-                    engine.publish(j);
-                    last_job=Clock::now();
+                    held=p;
                 }
             }else if(m.contains("id")&&m["id"].is_number_integer()){
                 uint64_t id=m["id"].get<uint64_t>();bool success=m.contains("result")&&m["result"]==true;
@@ -668,6 +649,35 @@ void session(const Options& o,Engine& engine,const Bytes& spk){
                     }
                     pending.erase(it);
                 }
+            }
+            // Solo ckpool sends the first job before its login reply. In PPLNS mode it comes
+            // even earlier, before the difficulty, so wait for both.
+            if(!held.is_null()&&subscribed&&difficulty>=1&&(authorized||!o.pool_payout)){
+                auto j=parse_job(held,en1,en2size,difficulty,spk,o.pool_payout);
+                held=nullptr;
+                require(o.network!="mainnet"||j->height<0||
+                        j->height>=MAINNET_CHECKPOINT_HEIGHT,
+                    "Pool is on the wrong chain: its job is for block "+
+                    std::to_string(j->height)+", but the official chain is past "+
+                    std::to_string(MAINNET_CHECKPOINT_HEIGHT));
+                if(!easy_warned&&!meets(j->network_target,j->pool_target)){
+                    easy_warned=true;
+                    log("WARNING: network difficulty is below the pool's share "
+                        "difficulty. The pool's node may be on the wrong chain.");
+                }
+                log("Job ",j->id," | diff ",j->diff," | bits ",hex32(j->bits),o.pool_payout?" | pool payout":" | payout verified");
+                dashboard.job(
+                    j->id,
+                    j->height,
+                    hex32(j->bits),
+                    hex(j->seed),
+                    proof_difficulty(j->network_target),
+                    j->diff,
+                    -1
+                );
+
+                engine.publish(j);
+                last_job=Clock::now();
             }
         }
         // Submit current-generation results only; older job batches are discarded.
@@ -737,6 +747,8 @@ void selftest(Options o){
         "Reference pool job hash mismatch"
     );
     reject([&]{parse_job(notify,unhex("12345678"),4,256,spk);});
+    require(parse_job(notify,unhex("12345678"),4,256,spk,true)!=nullptr,"pool mode refused a valid job");
+    {auto broken=notify;broken[3]="ffffffff01";reject([&]{parse_job(broken,unhex("12345678"),4,256,spk,true);});}
     require(j->target==j->network_target,"network block target must not be missed");
     require(j->height==2,"coinbase height mismatch"); // script starts 01 02
 
@@ -778,6 +790,8 @@ int main(int argc,char** argv)
         std::cout<<
             "kv5x-cli "<<KV5X_VERSION<<" - Kvanta5 (KV5) RandomX v2 CPU miner\n\n"
             "  kv5x-cli                 mine using ./kv5x.config\n"
+            "  kv5x-cli --solo          mine on the solo pool, without asking\n"
+            "  kv5x-cli --pplns         mine on the PPLNS pool, without asking\n"
             "  kv5x-cli --config FILE   mine using another config file\n"
             "  kv5x-cli --stats-file FILE\n"
             "                           save live numbers there for the web page, even if\n"
@@ -803,8 +817,18 @@ int main(int argc,char** argv)
             return 0;
         }
 
+        std::string choice;
+        bool pick=false; // for start.sh: only settle the mode and print it
+
         for(int i=1;i<argc;i+=2) {
             const std::string option=argv[i];
+
+            if(option=="--solo" || option=="--pplns" || option=="--pick") {
+                if(option=="--pick")pick=true;
+                else choice=option.substr(2);
+                --i; // no value after these
+                continue;
+            }
 
             require(
                 option=="--config" || option=="--stats-file",
@@ -815,7 +839,15 @@ int main(int argc,char** argv)
             (option=="--config"?config_path:stats_file)=argv[i+1];
         }
 
-        Options o=load_config(config_path);
+        // Ctrl+C has to work while the miner waits for an answer.
+        std::signal(SIGINT,SIG_DFL);
+        Options o=load_config(config_path,choice);
+        std::signal(SIGINT,signal_stop);
+
+        if(pick) {
+            std::cout<<o.mode<<std::endl;
+            return 0;
+        }
 
         // A name in the config wins, so the page and miner agree on it.
         if(o.stats_file.empty())
@@ -834,7 +866,7 @@ int main(int argc,char** argv)
             o.worker,
             o.address,
             o.mode=="rpc"?o.rpc_endpoint:
-                o.mode=="stratum"?o.pool:"offline",
+                !o.pool.empty()?o.pool:"offline",
             o.threads,
             o.light,
             o.numa,

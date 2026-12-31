@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Starts the miner and its web page together. Ctrl+C stops both.
 #
-#   bash start.sh                 the page opens on this computer only
-#   bash start.sh --tailscale     also from your other Tailscale devices
+#   bash start.sh                 asks solo or PPLNS, then starts mining
+#   bash start.sh --solo          solo pool, without asking
+#   bash start.sh --pplns         PPLNS pool, without asking
+#   bash start.sh --tailscale     see the page from your other Tailscale devices too
 #
-# Anything after start.sh goes to kv5_web.py (see: python3 kv5_web.py --help).
+# You can combine them. Anything else after start.sh goes to kv5_web.py (see: python3 kv5_web.py --help).
 # To mine without the page, run ./kv5x-cli instead.
 set -u
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
@@ -26,6 +28,21 @@ if [ ! -x ./kv5x-cli ]; then
     exit 1
 fi
 
+# Solo or PPLNS? Ask now if needed, because the miner below can't read the keyboard.
+CHOICE=()
+WEB=()
+for ARG in "$@"; do
+    case "$ARG" in
+        --solo|--pplns) CHOICE=("$ARG") ;;
+        *) WEB+=("$ARG") ;;
+    esac
+done
+MODE=$(./kv5x-cli --pick "${CHOICE[@]}") || exit 1
+case "$MODE" in
+    solo|pplns) CHOICE=("--$MODE") ;;
+    *) CHOICE=() ;;
+esac
+
 # If the config names its own stats file, the page has to read that one.
 if [ -f kv5x.config ]; then
     NAMED=$(sed -n 's/^[[:space:]]*"stats_file"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' kv5x.config | head -1)
@@ -34,7 +51,7 @@ fi
 
 # The page runs in the background. A problem with it never stops the mining.
 if command -v python3 >/dev/null; then
-    python3 kv5_web.py --stats "$STATS" "$@" >"$LOG" 2>&1 </dev/null &
+    python3 kv5_web.py --stats "$STATS" "${WEB[@]}" >"$LOG" 2>&1 </dev/null &
     PAGE=$!
 
     # Give it up to 10 seconds to say where it is.
@@ -63,7 +80,7 @@ fi
 trap : INT
 trap 'kill "$MINER" 2>/dev/null' TERM HUP
 
-./kv5x-cli --stats-file "$STATS" &
+./kv5x-cli "${CHOICE[@]}" --stats-file "$STATS" &
 MINER=$!
 
 # "wait" returns early on a signal, so keep waiting until the miner has stopped.

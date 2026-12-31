@@ -5,8 +5,9 @@ A CPU miner for **Kvanta5 (KV5)** on Linux, with a live web page to watch it fro
 KV5 has used its own version of the RandomX v2 algorithm since block 232300, so XMRig can't mine it. This miner can.
 
 - ⛏ **Solo mining** through a pool, or straight to your own KV5 wallet or node
+- 🤝 **PPLNS pool mining**, where miners share every block
 - 💰 **0% developer fee**
-- 🛡 **Safety checks:** it only mines jobs that pay your address, on the official chain
+- 🛡 **Safety checks:** it only mines on the official chain, and only jobs that pay your address unless you choose PPLNS
 - 📊 **Web page** with hashrate, CPU temperature and network graphs
 - 📱 **Watch from your phone** with Tailscale
 
@@ -22,9 +23,9 @@ You need a 64-bit Intel or AMD CPU with AES support, about 3 GB of free memory, 
 
 ```bash
 cd ~
-wget https://github.com/blackshirt-crypto/KV5X-Miner/releases/download/v1.0.4/KV5X-Miner-1.0.4-Linux-x86_64.tar.gz
-tar xzf KV5X-Miner-1.0.4-Linux-x86_64.tar.gz
-cd KV5X-Miner-1.0.4
+wget https://github.com/blackshirt-crypto/KV5X-Miner/releases/download/v1.0.5/KV5X-Miner-1.0.5-Linux-x86_64.tar.gz
+tar xzf KV5X-Miner-1.0.5-Linux-x86_64.tar.gz
+cd KV5X-Miner-1.0.5
 ```
 
 You can check that it runs on your computer with `./kv5x-cli --self-test`. It should end with `Self-test passed`.
@@ -36,12 +37,25 @@ cp kv5x.config.example kv5x.config
 nano kv5x.config
 ```
 
-Change these two lines:
+Put your own address in this line:
 
 | Find | Change it to |
 |---|---|
 | `"address": "YourAddressHere",` | `"address": "YOUR_KV5_ADDRESS",` |
-| `"endpoint": "POOL_HOST:PORT",` | `"endpoint": "blkshirtpool.com:3333",` |
+
+The two pools are already filled in. To use a different one, change its `endpoint`:
+
+```
+    "solo": {
+        "endpoint": "blkshirtpool.com:3333",
+        "password": "x"
+    },
+
+    "pplns": {
+        "endpoint": "blkshirtpool.com:3343",
+        "password": "x"
+    },
+```
 
 Save with **Ctrl+O** then **Enter**, and close with **Ctrl+X**.
 
@@ -51,12 +65,25 @@ Save with **Ctrl+O** then **Enter**, and close with **Ctrl+X**.
 bash start.sh
 ```
 
+The miner asks how you want to mine:
+
+```
+ How do you want to mine KV5?
+
+   1) Solo    blkshirtpool.com:3333   Find a block and the whole reward is yours
+   2) PPLNS   blkshirtpool.com:3343   Share every block, for smaller but steadier pay
+
+ Type 1 or 2, then press Enter:
+```
+
+To skip the question, use `bash start.sh --solo` or `bash start.sh --pplns`. To stop it asking for good, set `"mode"` to `"solo"` or `"pplns"` in `kv5x.config`. Do that if the miner starts by itself, for example after a reboot.
+
 Open **http://127.0.0.1:8055** in a browser on the same computer to see the web page. **Ctrl+C stops the miner and the page.**
 
 **To mine again later:**
 
 ```bash
-cd ~/KV5X-Miner-1.0.4
+cd ~/KV5X-Miner-1.0.5
 bash start.sh
 ```
 
@@ -80,11 +107,15 @@ At the end it should say `Self-test passed`. Then carry on from step 3, in this 
 | Pool | Endpoint | Type | Pool fee |
 |---|---|---|---|
 | [Blackshirt Pool](https://blkshirtpool.com) | `blkshirtpool.com:3333` | Solo | 0% |
+| [Blackshirt Pool](https://blkshirtpool.com) | `blkshirtpool.com:3343` | PPLNS | 1% |
 | [Kvanta5.net](https://kvanta5.net) | `stratum.kvanta5.net:3999` | Solo | 0% |
 
 Fees and ports can change, so check the pool's website.
 
-**This miner needs a solo pool that supports KV5 RandomX.** On a solo pool, whoever finds a block gets the whole reward. Shared pools (PPLNS, PROP) don't work, because the miner refuses jobs that pay anyone but you.
+**The pool has to support KV5 RandomX with KV5X Stratum.**
+
+- **Solo:** whoever finds a block gets the whole reward, paid straight to their address. The miner checks that every job pays you.
+- **PPLNS:** miners share each block by how much work they did. Blocks pay the pool first, then the pool pays you. The miner can't check your payout here, so only use a pool you trust.
 
 The miner logs in as your address plus your `worker` name, for example `YOUR_KV5_ADDRESS.rig1`. Pool connections aren't encrypted, so leave the pool password as `x` and never use a real one.
 
@@ -134,7 +165,7 @@ Press **Ctrl+B**, then **D**, to leave it running. Come back with `tmux attach -
 - **Try it without mining:** `python3 kv5_web.py --demo` shows made-up numbers.
 - **Two looks:** the button at the top right switches between them.
 - **Home network instead of Tailscale:** run `bash start.sh --bind 192.168.1.20`, with this computer's own address.
-- **Your own pictures:** make a folder named `web-theme` in the miner's folder. Put a logo in it as `shield.png` and a background as `vault.jpg`.
+- **Your own pictures:** make a folder named `web-theme` in the miner's folder. Put a logo in it as `logo.png` and a background as `background.jpg`.
 - **No page:** run `./kv5x-cli` instead of `bash start.sh`.
 
 Network hashrate is an estimate from the difficulty. Graphs keep the last 24 hours.
@@ -144,7 +175,7 @@ Network hashrate is an estimate from the difficulty. Graphs keep the last 24 hou
 Example:
 
 ```
- KV5X 1.0.4 | RANDOMX V2 | stratum / mainnet | Mining
+ KV5X 1.0.5 | RANDOMX V2 | SOLO / mainnet | Mining
  Worker: rig1 | Uptime: 00:07:12 | blkshirtpool.com:3333
  HASHRATE  9.74K H/s (10s)  |  Session avg 9.70K H/s  |  Hashes 4.19M
  CPU       16 of 24 threads  |  full dataset  |  NUMA single  |  affinity ON
@@ -176,7 +207,7 @@ rpcuser=kv5miner
 rpcpassword=CHOOSE_A_LONG_PASSWORD
 ```
 
-**2.** In `kv5x.config`, change `"mode": "stratum"` to `"mode": "rpc"`. Set your `"address"`, and put the same password inside `"rpc"`.
+**2.** In `kv5x.config`, change `"mode": "ask"` to `"mode": "rpc"`. Set your `"address"`, and put the same password inside `"rpc"`.
 
 **3.** Run `bash start.sh`.
 
@@ -205,7 +236,8 @@ These are in `kv5x.config`. Restart the miner after a change.
 
 | Setting | What it does |
 |---|---|
-| `mode` | `stratum` (pool), `rpc` (own node) or `benchmark` |
+| `mode` | `ask` (choose at the start), `solo`, `pplns`, `rpc` (own node) or `benchmark` |
+| `solo`, `pplns` | The pool to use for each choice |
 | `worker` | A name for this computer, letters and numbers |
 | `threads` | `"auto"`, or a number such as `8` |
 | `light_mode` | `true` uses far less memory but is much slower |
@@ -229,7 +261,7 @@ sudo sysctl -w vm.nr_hugepages=1280
 | `Node has not reached block 232400` | Let the node finish syncing. If it's stuck, it may be on the wrong chain. |
 | `WARNING: network difficulty is below the pool's share difficulty` | Tell the pool's owner. Its node may be on the wrong chain. |
 | `not KV5X Stratum` | That pool or port isn't for KV5 RandomX. |
-| `pool job does not pay your requested address` | It isn't a solo pool, so this miner can't use it. |
+| `pool job does not pay your requested address` | You chose solo, but this is a PPLNS pool. Start again and choose PPLNS, or check the `solo` endpoint. |
 | `RPC authentication rejected` | The username or password doesn't match `kvanta5.conf`. |
 | `Chain check skipped` | Mining still works. Add `getblockhash` to the RPC user's `rpcwhitelist` to turn the check on. |
 | `GLIBC_... not found` or `libcrypto.so.3` missing | Your Linux version is too old for the download. Build it yourself instead. |
@@ -248,7 +280,7 @@ Ask in the [Kvanta5 Discord](https://discord.gg/qmVwkcU5ju). Don't post your `kv
 
 Made by the **KV5 Dev Team**.
 
-It includes [RandomX](https://github.com/tevador/RandomX) v2.0.1 by tevador and The Monero Project, with only `RANDOMX_ARGON_SALT` changed. The web page's KV5 lettering is a renamed copy of three letters from the Pirata One font.
+It includes [RandomX](https://github.com/tevador/RandomX) v2.0.1 by tevador and The Monero Project, with only `RANDOMX_ARGON_SALT` changed. The web page's lettering is a renamed copy of letters from the Pirata One font.
 
 ## 📝 License
 
@@ -256,4 +288,4 @@ MIT, see [LICENSE](LICENSE). RandomX has its own license in [randomx-kv5-v2/LICE
 
 ## ⚠ Disclaimer
 
-Mining uses a lot of electricity and makes your computer run hot, so watch your temperatures. Solo mining pays only when you find a block. This software comes with no warranty.
+Mining uses a lot of electricity and makes your computer run hot, so watch your temperatures. Solo mining pays only when you find a block. In PPLNS, the pool handles your payouts. This software comes with no warranty.

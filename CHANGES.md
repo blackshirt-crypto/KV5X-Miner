@@ -1,3 +1,12 @@
+# 1.0.5
+
+- Mine solo or PPLNS. The miner asks when it starts, and uses the `"solo"` or `"pplns"` pool from `kv5x.config`.
+- `--solo` and `--pplns`, or `"mode"` in the config, skip the question.
+- Solo still checks that every job pays your own address.
+- Configs from 1.0.4 still work, and mine solo as before.
+- A job that arrives before the pool has sent the share difficulty is kept until it can start, instead of dropping the connection.
+- The web page's BlkShirtPool look now has the Blackshirt Crypto logo and the colors of blkshirtpool.com.
+
 # 1.0.4
 
 First public release, numbered to match the Kvanta5 1.0.4 wallet.

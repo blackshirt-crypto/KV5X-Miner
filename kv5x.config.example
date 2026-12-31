@@ -1,12 +1,17 @@
 {
-    "mode": "stratum",
+    "mode": "ask",
     "network": "mainnet",
     "address": "YourAddressHere",
     "worker": "rig1",
     "threads": "auto",
 
-    "stratum": {
-        "endpoint": "POOL_HOST:PORT",
+    "solo": {
+        "endpoint": "blkshirtpool.com:3333",
+        "password": "x"
+    },
+
+    "pplns": {
+        "endpoint": "blkshirtpool.com:3343",
         "password": "x"
     },
 
